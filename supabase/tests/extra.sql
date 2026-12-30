@@ -1,0 +1,80 @@
+-- feature 3: receipts and online payments
+reset role;
+select set_config('request.jwt.claim.sub','',true);
+insert into receipts(patient_id,image_path,total,status,verified_by) select id,'receipts/v.pdf',10,'verified','00000000-0000-0000-0000-000000000006' from patients where full_name='Patient A';
+insert into receipts(patient_id,image_path) select id,'receipts/p.pdf' from patients where full_name='Patient A';
+insert into storage.objects(bucket_id,name) values('documents','receipts/v.pdf'),('documents','receipts/p.pdf');
+set local role service_role;
+select t.ok('server records online payment', $q$insert into payments(invoice_id,amount,method,gateway_ref) values('e0000000-0000-0000-0000-000000000001',200,'upi','pay_TEST1')$q$);
+select t.no('same online payment cannot be recorded twice', $q$insert into payments(invoice_id,amount,method,gateway_ref) values('e0000000-0000-0000-0000-000000000001',200,'upi','pay_TEST1')$q$);
+set local role authenticated;
+select t.as_(7);
+select t.eq('A sees only verified receipt', 'select count(*) from receipts', '1');
+select t.eq('A opens only verified receipt file', $q$select count(*) from storage.objects where name like 'receipts/%'$q$, '1');
+select t.no('patient cannot forge online payment', $q$insert into payments(invoice_id,amount,method,gateway_ref) values('e0000000-0000-0000-0000-000000000001',1,'upi','pay_FAKE')$q$);
+select t.as_(8);
+select t.eq('B sees no receipt of A', 'select count(*) from receipts', '0');
+select t.eq('B opens no receipt file of A', $q$select count(*) from storage.objects$q$, '0');
+select t.as_(6);
+select t.no('billing cannot forge online payment', $q$insert into payments(invoice_id,amount,method,gateway_ref) values('e0000000-0000-0000-0000-000000000001',1,'upi','pay_FAKE')$q$);
+select t.no('billing cannot edit online payment', $q$update payments set amount=1 where gateway_ref='pay_TEST1'$q$);
+select t.no('billing cannot delete online payment', $q$delete from payments where gateway_ref='pay_TEST1'$q$);
+select t.ok('billing can still edit cash payments', $q$update payments set amount=300 where gateway_ref is null$q$);
+reset role;
+-- feature 5: role management
+set local role authenticated;
+select t.as_(2);
+select t.no('admin cannot promote self', $q$update profiles set role='super_admin' where id=auth.uid()$q$);
+select t.as_(1);
+select t.no('last super admin cannot be demoted', $q$update profiles set role='admin' where id=auth.uid()$q$);
+select t.ok('super admin changes a role', $q$update profiles set role='receptionist' where id='00000000-0000-0000-0000-000000000006'$q$);
+select t.eq('role change is audited', $q$select (count(*)>0)::text from audit_logs where table_name='profiles'$q$, 'true');
+select t.ok('second super admin', $q$update profiles set role='super_admin' where id='00000000-0000-0000-0000-000000000002'$q$);
+select t.ok('then first can be demoted', $q$update profiles set role='admin' where id='00000000-0000-0000-0000-000000000001'$q$);
+reset role;
+-- step 6: nobody may attach a patient record to a staff login to read clinical data
+update profiles set role='receptionist' where id='00000000-0000-0000-0000-000000000005';
+set local role authenticated;
+select t.as_(5);
+select t.no('receptionist cannot link a patient record to own login', $q$update patients set user_id=auth.uid() where full_name='Patient A'$q$);
+select t.no('receptionist cannot create a record linked to own login', $q$insert into patients(user_id,full_name) values(auth.uid(),'Me')$q$);
+select t.ok('receptionist still edits patients', $q$update patients set phone='9000000000' where full_name='Patient A'$q$);
+select t.ok('receptionist still adds walk-in patients', $q$insert into patients(full_name) values('Walk In')$q$);
+reset role;
+-- a patient account promoted to staff loses patient access to the old record
+update profiles set role='receptionist' where id='00000000-0000-0000-0000-000000000007';
+set local role authenticated;
+select t.as_(7);
+select t.eq('promoted account has no patient identity', 'select coalesce(my_patient()::text,$x$none$x$)', 'none');
+select t.eq('and reads no clinical data', 'select count(*) from prescriptions', '0');
+reset role;
+select t.eq('every public table has RLS on', $q$select count(*) from pg_tables where schemaname='public' and not rowsecurity$q$, '0');
+-- AI usage limits
+set local role authenticated;
+select t.as_(8);
+select t.eq('20 assistant questions allowed', $q$select count(*) filter (where use_ai('assistant')) from generate_series(1,25)$q$, '20');
+select t.eq('patient cannot read or clear the counter', 'select count(*) from ai_usage', '0');
+select t.no('patient cannot delete usage', 'delete from ai_usage');
+select t.eq('unknown feature refused', $q$select use_ai('other')::text$q$, 'false');
+select t.as_(1);
+select t.eq('limit is per user', $q$select use_ai('assistant')::text$q$, 'true');
+reset role;
+-- refunds
+update profiles set role='billing' where id='00000000-0000-0000-0000-000000000006';
+create function t.refund(amt numeric, ref text) returns text language sql as $$ select format(
+  'insert into payments(invoice_id,amount,method,gateway_ref,refund_of) select invoice_id,%s,method,%L,id from payments where gateway_ref=%L', amt, ref, 'pay_TEST1') $$;
+grant execute on function t.refund(numeric,text) to authenticated, service_role;
+set local role authenticated;
+select t.as_(6);
+select t.no('billing cannot forge a refund', t.refund(-200,'rfnd_FAKE'));
+select t.no('billing cannot enter a negative payment', $q$insert into payments(invoice_id,amount,method) values('e0000000-0000-0000-0000-000000000001',-50,'cash')$q$);
+reset role;
+select set_config('request.jwt.claim.sub','',true);
+set local role service_role;
+select t.eq('bill is paid before refund', $q$select status from invoices where id='e0000000-0000-0000-0000-000000000001'$q$, 'paid');
+select t.no('refund cannot exceed payment', t.refund(-201,'rfnd_BIG'));
+select t.ok('server records refund', t.refund(-200,'rfnd_1'));
+select t.eq('refund reopens the bill', $q$select status from invoices where id='e0000000-0000-0000-0000-000000000001'$q$, 'unpaid');
+select t.no('same refund not twice', t.refund(-200,'rfnd_1'));
+select t.no('nothing left to refund', t.refund(-1,'rfnd_2'));
+reset role;

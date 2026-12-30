@@ -1,0 +1,33 @@
+@import "tailwindcss";
+body{background:#f6f8fc;color:#0f1f3d;-webkit-font-smoothing:antialiased}
+h1{letter-spacing:-.02em}
+.field{display:block;width:100%;margin-top:4px;border:1px solid #dbe3ef;border-radius:10px;padding:9px 12px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.field:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgb(37 99 235 / .15)}
+.btn{display:inline-block;text-align:center;background:#2563eb;color:#fff;border-radius:10px;padding:9px 18px;font-weight:600;cursor:pointer;transition:background .15s,transform .1s}
+.btn:hover{background:#1d4ed8}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn-accent{background:#2563eb}
+.card{background:#fff;border:1px solid #e6ecf5;border-radius:16px;padding:20px;box-shadow:0 1px 3px rgb(15 31 61 / .05)}
+.lift{transition:transform .15s,box-shadow .15s}
+.lift:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgb(37 99 235 / .12)}
+.notice{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:10px 14px}
+.navlink{display:flex;align-items:center;gap:10px;white-space:nowrap;border-radius:10px;padding:8px 12px;transition:background .15s}
+.navlink:hover{background:#eff6ff}
+.navlink[aria-current=page]{background:#2563eb;color:#fff;font-weight:600}
+.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:600;background:#eef2f7;color:#334155}
+.badge-confirmed,.badge-paid,.badge-verified{background:#dcfce7;color:#166534}
+.badge-requested,.badge-unpaid,.badge-pending,.badge-booked{background:#fef3c7;color:#92400e}
+.badge-cancelled{background:#fee2e2;color:#991b1b}
+.badge-completed{background:#dbeafe;color:#1e40af}
+.seg{border-radius:8px;padding:4px 12px;cursor:pointer}
+.seg[aria-pressed=true]{background:#2563eb;color:#fff}
+summary{cursor:pointer}
+:where(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
+table{font-size:.95rem}
+th{background:#f1f5fb;text-align:left;font-weight:600}
+tbody tr:hover{background:#f5f9ff}
+.staff main > form,.staff main > div.overflow-x-auto,.staff main > details.bg-white,.staff main section.bg-white{border:1px solid #e6ecf5;border-radius:16px}
+@media print{body{background:#fff}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+input[type=file]{max-width:100%}
